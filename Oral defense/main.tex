@@ -190,17 +190,59 @@
 \end{frame}
 
 % ---------------------------------------------------------------
-% Slides 8 et 9 : (détecteur de battements, résultats FastICA)
+% Slide 8 : détecteur de battements et mesure de qualité
 % ---------------------------------------------------------------
 \begin{frame}{Beat detector}
-  \begin{itemize}
-    \item ...
-  \end{itemize}
+  \scriptsize
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \textbf{Detection} (local maxima, \texttt{scipy.signal.find\_peaks})
+      \begin{itemize}
+        \item Peaks at least 308~ms apart: max.\ 195~bpm
+        \item Peaks must stand out from their surroundings (prominence)
+        \item Checked on the scalp electrode: 32/32 beats on r01, 0--15~s
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.50\textwidth}
+      \textbf{Evaluation} against the annotated fetal QRS
+      \begin{itemize}
+        \item Correct detection: within $\pm 15$~ms of an annotation
+        \item Precision $= \frac{TP}{TP+FP}$, recall $= \frac{TP}{TP+FN}$
+        \item $F_1 = \frac{2\,TP}{2\,TP+FP+FN}$: 1 for a perfect detection
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \vspace{0.4em}
+  \centering
+  \includegraphics[width=\textwidth]{illustrations/Beat_detection_r01_0-5s.pdf}\\
+  {\scriptsize r01, first 5~s. Red: annotated fetal QRS. Green: detected beats.}
 \end{frame}
 
+% ---------------------------------------------------------------
+% Slide 9 : résultats FastICA
+% ---------------------------------------------------------------
 \begin{frame}{FastICA results}
+  \scriptsize
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \centering
+      \textbf{Easy window}: r01, 0--15~s\\[0.2em]
+      \includegraphics[width=\linewidth]{illustrations/FastICA_outputs_r01_0-5s.pdf}\\
+      $y_3$: clean fetal output, 32/32 beats, $F_1 = 1$
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering
+      \textbf{Hard window}: r04, 135--150~s\\[0.2em]
+      \includegraphics[width=\linewidth]{illustrations/FastICA_outputs_r04_135-140s.pdf}\\
+      Fetus left inside the maternal outputs: best $F_1 = 0.23$
+    \end{column}
+  \end{columns}
+  \vspace{0.3em}
+  {\tiny First 5~s shown. Red: annotated fetal QRS. Best $F_1$ over the 4 outputs and both signs.}
+  \vspace{0.3em}
   \begin{itemize}
-    \item ...
+    \item The result depends on the window
+    \item FastICA on all 100 windows, same filtering and detector, one $F_1$ per window
   \end{itemize}
 \end{frame}
 
