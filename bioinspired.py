@@ -44,7 +44,7 @@ def run_pso(random, x, fs_x, **kwargs):
     kwargs["num_selected"] = kwargs["pop_size"]
     final_pop = algorithm.evolve(generator=generator, evaluator=evaluator, bounder=inspyred.ec.Bounder(-1, 1),
                                  maximize=False, x=x, fs_x=fs_x, **kwargs)
-    best = max(final_pop)
+    best = max(algorithm.archive)
     return np.reshape(best.candidate, (4, 4)), best.fitness, kwargs["history"]
 
 
@@ -77,5 +77,5 @@ def run_es(random, x, fs=1000, **kwargs):
     # TROP LONG D'UTILISER LA MUTUAL INFO CASH PISTACHE COMME CA DONC POUR LE MOMENT JE METS LE MM EVALUATOR QUE POUR LE PSO
     # final_pop = algorithm.evolve(generator=es_generator, evaluator=es_evaluator, maximize=False, x=x, **kwargs)
     final_pop = algorithm.evolve(generator=es_generator, evaluator=evaluator, maximize=False, x=x, fs_x=fs, **kwargs)
-    best = max(final_pop)                       # "plus" replacement: the population keeps the best ever found
+    best = max(algorithm.archive)                       # "plus" replacement: the population keeps the best ever found
     return np.reshape(best.candidate[:16], (4, 4)), best.fitness, kwargs["history"]
