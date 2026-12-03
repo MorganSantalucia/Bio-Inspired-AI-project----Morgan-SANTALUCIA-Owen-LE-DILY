@@ -1,6 +1,6 @@
 import numpy as np
 import warnings
-
+import statistics
 import inspyred
 from sklearn.feature_selection import mutual_info_regression
 from sklearn.utils.parallel import Parallel, delayed
@@ -33,18 +33,30 @@ def evaluator(candidates, args):
 
 def best_fitness_observer(population, num_generations, num_evaluations, args):
     args["history"].append((num_evaluations, min(ind.fitness for ind in population)))
+    with open("statistics.csv", "a") as f:
+            for stat in [num_generations,len(population),max(ind.fitness for ind in population),min(ind.fitness for ind in population),max(ind.fitness for ind in population),statistics.mean(ind.fitness for ind in population),statistics.median(ind.fitness for ind in population)]:
+                f.write(str(stat))
+                f.write(',')
+            f.write(str(statistics.stdev(ind.fitness for ind in population)))
+            f.write('\n')
 
 
-def run_pso(random, x, fs_x, **kwargs):
+def run_pso(random, x, fs_x, generation_plot=False,**kwargs):
     algorithm = inspyred.swarm.PSO(random)
     algorithm.topology = inspyred.swarm.topologies.star_topology
     algorithm.terminator = inspyred.ec.terminators.evaluation_termination
+    algorithm.analysis = inspyred.ec.analysis
+    f = open("statistics.csv",'w')
+    f.close()
     algorithm.observer = best_fitness_observer
     kwargs["history"] = []
     kwargs["num_selected"] = kwargs["pop_size"]
     final_pop = algorithm.evolve(generator=generator, evaluator=evaluator, bounder=inspyred.ec.Bounder(-1, 1),
                                  maximize=False, x=x, fs_x=fs_x, **kwargs)
     best = max(algorithm.archive)
+    if(generation_plot==True):
+        with open("statistics.csv", "r") as f:
+            algorithm.analysis.generation_plot(f, errorbars=False)
     return np.reshape(best.candidate, (4, 4)), best.fitness, kwargs["history"]
 
 
@@ -69,13 +81,19 @@ def es_evaluator(candidates, args):
     return [mutual_information(np.reshape(c, (4, 4)) @ args["x"]) for c in candidates]
 
 
-def run_es(random, x, fs=1000, **kwargs):
+def run_es(random, x, fs=1000, generation_plot=False,**kwargs):
     algorithm = inspyred.ec.ES(random)
     algorithm.terminator = inspyred.ec.terminators.evaluation_termination
+    algorithm.analysis = inspyred.ec.analysis
+    f = open("statistics.csv",'w')
+    f.close()
     algorithm.observer = best_fitness_observer
     kwargs["history"] = []
     # TROP LONG D'UTILISER LA MUTUAL INFO CASH PISTACHE COMME CA DONC POUR LE MOMENT JE METS LE MM EVALUATOR QUE POUR LE PSO
     # final_pop = algorithm.evolve(generator=es_generator, evaluator=es_evaluator, maximize=False, x=x, **kwargs)
     final_pop = algorithm.evolve(generator=es_generator, evaluator=evaluator, maximize=False, x=x, fs_x=fs, **kwargs)
+    if(generation_plot==True):
+        with open("statistics.csv", "r") as f:
+            algorithm.analysis.generation_plot(f, errorbars=False)
     best = max(final_pop)                       # "plus" replacement: the population keeps the best ever found
     return np.reshape(best.candidate[:16], (4, 4)), best.fitness, kwargs["history"]
