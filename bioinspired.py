@@ -97,3 +97,39 @@ def run_es(random, x, fs=1000, generation_plot=False,**kwargs):
             algorithm.analysis.generation_plot(f, errorbars=False)
     best = max(final_pop)                       # "plus" replacement: the population keeps the best ever found
     return np.reshape(best.candidate[:16], (4, 4)), best.fitness, kwargs["history"]
+
+
+def run_dea(random, x, fs=1000, generation_plot=False,**kwargs):
+    algorithm = inspyred.ec.DEA(random)
+    algorithm.terminator = inspyred.ec.terminators.evaluation_termination
+    algorithm.analysis = inspyred.ec.analysis
+    algorithm.replacer = inspyred.ec.replacers.plus_replacement
+    f = open("statistics.csv",'w')
+    f.close()
+    algorithm.observer = best_fitness_observer
+    kwargs["history"] = []
+    final_pop = algorithm.evolve(generator=es_generator, evaluator=evaluator, maximize=False, x=x, fs_x=fs, **kwargs)
+    if(generation_plot==True):
+        with open("statistics.csv", "r") as f:
+            algorithm.analysis.generation_plot(f, errorbars=False)
+    best = max(final_pop)                       # "plus" replacement: the population keeps the best ever found
+    return np.reshape(best.candidate[:16], (4, 4)), best.fitness, kwargs["history"]
+
+
+def run_ga(random, x, fs=1000, generation_plot=False,**kwargs):
+    algorithm = inspyred.ec.GA(random)
+    algorithm.terminator = inspyred.ec.terminators.evaluation_termination
+    algorithm.analysis = inspyred.ec.analysis
+    algorithm.replacer = inspyred.ec.replacers.plus_replacement
+    algorithm.selector = inspyred.ec.selectors.truncation_selection
+    algorithm.variator = [inspyred.ec.variators.blend_crossover, inspyred.ec.variators.gaussian_mutation]
+    f = open("statistics.csv",'w')
+    f.close()
+    algorithm.observer = best_fitness_observer
+    kwargs["history"] = []
+    final_pop = algorithm.evolve(generator=es_generator, evaluator=evaluator, maximize=False, x=x, fs_x=fs, **kwargs)
+    if(generation_plot==True):
+        with open("statistics.csv", "r") as f:
+            algorithm.analysis.generation_plot(f, errorbars=False)
+    best = max(final_pop)                       # "plus" replacement: the population keeps the best ever found
+    return np.reshape(best.candidate[:16], (4, 4)), best.fitness, kwargs["history"]
