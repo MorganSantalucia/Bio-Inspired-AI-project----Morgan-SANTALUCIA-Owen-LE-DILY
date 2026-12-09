@@ -48,10 +48,18 @@ def subtract_mother(X, maternal_peaks, fs, before=0.25, after=0.45, n_template=2
     return X_res
 
 
-def cut_windows(X, records, n, starts):
-    # Cut every record into consecutive windows: windows[record][t0] is a 4 x n matrix
+# def cut_windows(X, records, n, starts):
+#     # Cut every record into consecutive windows: windows[record][t0] is a 4 x n matrix
+#     windows = {
+#         rec: {t0: X[rec][:, k * n : (k + 1) * n] for k, t0 in enumerate(starts)}
+#         for rec in records
+#     }
+#     return windows
+
+def cut_windows(X, records, n, starts, fs=1000):
+    # Cut every record into windows starting at t0 (s): windows[record][t0] is a channels x n matrix (windows may overlap)
     windows = {
-        rec: {t0: X[rec][:, k * n : (k + 1) * n] for k, t0 in enumerate(starts)}
+        rec: {t0: X[rec][:, int(round(t0 * fs)) : int(round(t0 * fs)) + n] for t0 in starts}
         for rec in records
     }
     return windows
