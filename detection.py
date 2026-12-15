@@ -44,14 +44,34 @@ def F1(annotations, detected_peaks, size=0.015):
     f1 = 2 * TP / (2 * TP + FP + FN) if TP + FP + FN > 0 else 0.0
     return precision, recall, f1
 
+def extract_qrs_complex(signal, peaks, fs, half_width=0.04):
+    # Extracts the waveform segments around each identified peak
+    size_half_samples = int(round(half_width * fs))
+    beats = []
+    for t in peaks:
+        peak_position = int(round(t * fs))
+        start, end = peak_position - size_half_samples, peak_position + size_half_samples + 1
+        if start >= 0 and end <= len(signal):
+            beats.append(signal[start:end])
+    return np.array(beats) 
 
-def evaluate_outputs(fetal_signals, qrs_windows_all, records, starts, fs):
+
+def alike(fetal_signal, direct_signal, annotations, detected_peaks, fs):
+    direct_qrs_complex = extract_qrs_complex(direct_signal, annotations, fs, half_width=0.04)
+    fetal_qrs_complex = extract_qrs_complex(fetal_signal, detected_peaks, fs, half_width=0.04)
+    corrs = []
+    for i in range(min(len(fetal_qrs_complex),len(direct_qrs_complex))):
+        corrs.append(np.corrcoef(direct_qrs_complex[i], fetal_qrs_complex[i])[0, 1])
+    return np.mean(corrs)
+
+def evaluate_outputs(fetal_signals, qrs_windows_all, direct_signals, records, starts, fs):
     # F1 (15 ms and 50 ms) of the fetal signal chosen in every window: one row per record, one column per window
-    f1_15, f1_50 = {}, {}
+    f1_15, f1_50, alike_win = {}, {}, {}
     for rec in records:
-        f1_15[rec], f1_50[rec] = {}, {}
+        f1_15[rec], f1_50[rec], alike_win[rec] = {}, {}, {}
         for t0 in starts:
             peaks = detect_peaks(fetal_signals[rec][t0], fs)
             f1_15[rec][t0] = F1(qrs_windows_all[rec][t0], peaks)[2]
             f1_50[rec][t0] = F1(qrs_windows_all[rec][t0], peaks, size=0.05)[2]
-    return pd.DataFrame(f1_15).T, pd.DataFrame(f1_50).T
+            alike_win[rec][t0] = alike(fetal_signals[rec][t0], direct_signals[rec][t0], qrs_windows_all[rec][t0], peaks, fs)
+    return pd.DataFrame(f1_15).T, pd.DataFrame(f1_50).T, pd.DataFrame(alike_win).T
