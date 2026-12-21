@@ -35,8 +35,8 @@ Recovering the exact waveform is left aside.
 \vspace{0.5em}
 
 Extracting the fetal ECG from these mixtures is a classic, and we have already faced it in previous courses.
-Several approaches do already exist: adaptive filtering with LMS or RLS, which needs a maternal reference signal~\cite{tudosa_lms}; subtraction of an average maternal beat; and blind source separation (BSS), which recovers the sources from the mixtures alone. 
-The most classic BSS method is independent component analysis (ICA), in particular FastICA~\cite{jimenez2020, pal_review}. 
+Several approaches do already exist: adaptive filtering with LMS or RLS, which needs a maternal reference signal~\cite{tudosa_lms_2012}; subtraction of an average maternal beat; and blind source separation (BSS), which recovers the sources from the mixtures alone. 
+The most classic BSS method is independent component analysis (ICA), in particular FastICA~\cite{jimenez-gonzalez_blind_2020, pal_blind_2013}. 
 It relies on the assumption that the sources are independent and non-Gaussian.
 It does not use any knowledge about the topic in general and can be used either to separate instruments signatures during a concert than voices in an audio.
 \vspace{0.5em}
@@ -44,7 +44,7 @@ It does not use any knowledge about the topic in general and can be used either 
 In this project, we try to exploit one more approach to this catalogue: we treat BSS as an optimisation problem and solve it with bio-inspired algorithms. 
 We search for the separating matrix that gives an output with plausible fetal heart characteristics (110--180 bpm, regular beats), while keeping the outputs different from each other. 
 This approach is based on a peak detector, so it cannot be differentiated. 
-Gradient-free methods such as Particle Swarm Optimisation (PSO) and evolutionary algorithms can be seen, in the context of the course, as a natural choice~\cite{kimoto_pso_bss}.
+Gradient-free methods such as Particle Swarm Optimisation (PSO) and evolutionary algorithms can be seen, in the context of the course, as a natural choice~\cite{masanori_blind_2011}.
 \vspace{0.5em}
 
 The question we try to investigate is: \emph{when does a bio-inspired optimiser bring
@@ -62,7 +62,7 @@ Our contributions are:
 \subsection{Data and Preprocessing}
 
 We use the Abdominal and Direct Fetal ECG Database from
-PhysioNet~\cite{jezewski2012, physionet}, also used in~\cite{jimenez2020}.
+PhysioNet~\cite{jezewski_determination_2012, goldberger_physiobank_2000}, also used in~\cite{jimenez-gonzalez_blind_2020}.
 It contains five 5-minute recordings (r01, r04, r07, r08, r10) sampled at
 1\,kHz. Each recording has four abdominal channels and one direct channel
 from a fetal scalp electrode, with annotated fetal QRS complexes. The
@@ -79,7 +79,7 @@ We compare three versions of the signals:
         zero phase) that removes the baseline wander and the high-frequency
         noise;
   \item \emph{subtracted}: the filtered signals after maternal subtraction,
-        following the template subtraction approach of~\cite{martens2007}.
+        following the template subtraction approach of~\cite{martens_robust_2007}.
         The maternal R peaks are detected, and for each maternal beat the
         median of the 25 neighbouring beats is used as a template and
         subtracted from the signal.
@@ -108,7 +108,7 @@ beats dominate the abdominal channel, while the fetal beats are hidden.
 
 \subsection{BSS as an Optimisation Problem}
 
-As in~\cite{kimoto_pso_bss}, we search directly for the separating matrix.
+As in~\cite{masanori_blind_2011}, we search directly for the separating matrix.
 For a window with $n$ channels, the observations $\mathbf{X}$ are
 standardised (zero mean, unit variance per channel) and the outputs are
 $\mathbf{Y} = \mathbf{W}\mathbf{X}$, with
@@ -116,7 +116,7 @@ $\mathbf{W} \in [-1, 1]^{n \times n}$. A candidate solution is therefore a
 vector of $n^2$ real values.
 \vspace{0.5em}
 
-Unlike~\cite{kimoto_pso_bss, zhang_aco_bss}, which minimise a statistical
+Unlike~\cite{masanori_blind_2011, zhang_application_2009}, which minimise a statistical
 criterion, our fitness simply checks whether one output looks like a fetal
 heartbeat. Beats are detected with a simple peak detector (\texttt{find\_peaks}):
 minimum distance between beats, at most 195\,bpm and a
@@ -204,7 +204,7 @@ optimisers.
 \section*{Author Contributions}
 % Who did what.
 
-% \bibliographystyle{IEEEtran}
-% \bibliography{refs}
+\bibliographystyle{IEEEtran}
+\bibliography{../Bibliography/biblio}
 
 \end{document}
