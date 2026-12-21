@@ -1,0 +1,210 @@
+\documentclass[journal]{IEEEtran}
+
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{cite}
+\usepackage{float}
+
+
+\begin{document}
+
+\title{Bio-Inspired AI\\
+Fetal ECG Extraction by Blind Source Separation}
+\author{Morgan~SANTALUCIA~(274326) and~Owen~LE~DILY~(274423)}
+\maketitle
+
+\begin{abstract}
+blablab lablablablabl ablablablablablabla blablablablablablab lablablablabla blablabla
+blablablablabla blablablabl ablablablablabl ablablabla blablablablabla blablablablabla
+blablablabl ablablablablab lablablablablablab lablablablablabl ablabla blablablablabla
+blablab lablablablabl ablablablablablabla blablablablablablab lablablablabla blablabla
+blablablablabla blablablabl ablablablablabl ablablabla blablablablabla blablablablabla
+blablablabl ablablablablab lablablablablablab lablablablablabl ablabla blablablablabla
+\end{abstract}
+
+\section{Introduction}
+
+\IEEEPARstart{F}{etal} heart monitoring during pregnancy is usually done with Doppler ultrasound, which only gives the heart rate. 
+The fetal electrocardiogram (ECG) gives more information, but the direct way to record it needs an electrode on the fetal scalp, which is only possible during labour. 
+A non-invasive alternative is to place electrodes on the mother's abdomen. 
+Here, the problem is that each abdominal electrode records a mixture of the maternal ECG, the fetal ECG and noise, and the fetal signal is much more weaker than the maternal one.
+In this work, we focus on the first step of this extraction: detecting the fetal beats reliably. 
+Recovering the exact waveform is left aside.
+
+\vspace{0.5em}
+
+Extracting the fetal ECG from these mixtures is a classic, and we have already faced it in previous courses.
+Several approaches do already exist: adaptive filtering with LMS or RLS, which needs a maternal reference signal~\cite{tudosa_lms}; subtraction of an average maternal beat; and blind source separation (BSS), which recovers the sources from the mixtures alone. 
+The most classic BSS method is independent component analysis (ICA), in particular FastICA~\cite{jimenez2020, pal_review}. 
+It relies on the assumption that the sources are independent and non-Gaussian.
+It does not use any knowledge about the topic in general and can be used either to separate instruments signatures during a concert than voices in an audio.
+\vspace{0.5em}
+
+In this project, we try to exploit one more approach to this catalogue: we treat BSS as an optimisation problem and solve it with bio-inspired algorithms. 
+We search for the separating matrix that gives an output with plausible fetal heart characteristics (110--180 bpm, regular beats), while keeping the outputs different from each other. 
+This approach is based on a peak detector, so it cannot be differentiated. 
+Gradient-free methods such as Particle Swarm Optimisation (PSO) and evolutionary algorithms can be seen, in the context of the course, as a natural choice~\cite{kimoto_pso_bss}.
+\vspace{0.5em}
+
+The question we try to investigate is: \emph{when does a bio-inspired optimiser bring
+added value for this problem, and where does this value come from?} 
+Our contributions are:
+\begin{itemize}
+  \item a formulation of fetal ECG extraction as the optimisation of a physiological fitness, with an automatic choice of the fetal output that does not use the annotations;
+  \item a comparison at equal budget of PSO, an evolution strategy (ES), differential evolution (DE) and a genetic algorithm (GA) with FastICA, a random search and no separation, on three preprocessing levels and two to four channels (setup described later);
+  \item an analysis of when the bio-inspired approach helps, and whether the gain comes from the optimiser or from the criterion.
+\end{itemize}
+
+
+\section{Method}
+
+\subsection{Data and Preprocessing}
+
+We use the Abdominal and Direct Fetal ECG Database from
+PhysioNet~\cite{jezewski2012, physionet}, also used in~\cite{jimenez2020}.
+It contains five 5-minute recordings (r01, r04, r07, r08, r10) sampled at
+1\,kHz. Each recording has four abdominal channels and one direct channel
+from a fetal scalp electrode, with annotated fetal QRS complexes. The
+separation only uses the abdominal channels: the direct channel and the
+annotations are kept for the evaluation.
+\vspace{0.5em}
+
+Each recording is cut into 15\,s windows, so that the mixing can be
+considered constant inside a window. This gives 20 windows per recording.
+We compare three versions of the signals:
+\begin{itemize}
+  \item \emph{raw}: the abdominal channels as recorded;
+  \item \emph{filtered}: a 5--40\,Hz band-pass filter (Butterworth, order 4,
+        zero phase) that removes the baseline wander and the high-frequency
+        noise;
+  \item \emph{subtracted}: the filtered signals after maternal subtraction,
+        following the template subtraction approach of~\cite{martens2007}.
+        The maternal R peaks are detected, and for each maternal beat the
+        median of the 25 neighbouring beats is used as a template and
+        subtracted from the signal.
+\end{itemize}
+The three versions go from the hardest case (the maternal ECG dominates) to
+the easiest one (most of the maternal ECG is already removed).
+Fig.~\ref{fig:extraction} shows the problem on a raw window: the maternal
+beats dominate the abdominal channel, while the fetal beats are hidden.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/extraction_r01.pdf}
+  \caption{Recording r01, first 5\,s of the window starting at 0\,s.
+  (a) Raw abdominal channel 1: the large peaks are maternal beats.
+  (b) Fetal output selected after PSO on the 4 raw channels (seed 42,
+  300 evaluations).
+  (c) Direct fetal ECG from the scalp electrode, used only as reference.
+  Red lines: annotated fetal QRS; green lines: detected peaks.
+  Only the timing of the fetal beats is recovered, not their waveform:
+  the output is computed on raw signals (no filtering, no maternal
+  subtraction) and still contains maternal residues, since the fitness
+  only rewards a regular fetal rhythm. Recovering the exact waveform is
+  outside the scope of this work.}
+  \label{fig:extraction}
+\end{figure}
+
+\subsection{BSS as an Optimisation Problem}
+
+As in~\cite{kimoto_pso_bss}, we search directly for the separating matrix.
+For a window with $n$ channels, the observations $\mathbf{X}$ are
+standardised (zero mean, unit variance per channel) and the outputs are
+$\mathbf{Y} = \mathbf{W}\mathbf{X}$, with
+$\mathbf{W} \in [-1, 1]^{n \times n}$. A candidate solution is therefore a
+vector of $n^2$ real values.
+\vspace{0.5em}
+
+Unlike~\cite{kimoto_pso_bss, zhang_aco_bss}, which minimise a statistical
+criterion, our fitness simply checks whether one output looks like a fetal
+heartbeat. Beats are detected with a simple peak detector (\texttt{find\_peaks}):
+minimum distance between beats, at most 195\,bpm and a
+prominence threshold relative to the signal range.
+On each output $y_i$, we detect the beats and compute a penalty
+\begin{equation}
+  p(y_i) = \frac{\max(0,\ 110 - \mathrm{HR},\ \mathrm{HR} - 180)}{20}
+         + \frac{\sigma_{RR}}{\mu_{RR}},
+\end{equation}
+where HR is the heart rate in bpm. The first term is zero when HR is in the
+fetal range (110--180\,bpm). The second term is small when the beats are
+regular. The fitness to minimise is
+\begin{equation}
+  f(\mathbf{W}) = 2 \min_i p(y_i) + 2\,\overline{|\rho|},
+\end{equation}
+where $\overline{|\rho|}$ is the mean absolute correlation between outputs,
+which keeps the outputs different from each other. The output with the
+lowest penalty is taken as the fetal ECG, without using the annotations.
+Since the beats are found by peak detection, $f$ has no gradient, which is
+why we use bio-inspired optimisers.
+We are not clinical experts, so we kept the fitness deliberately simple.
+It only uses two facts that any articles gives about a fetal heart, its
+rate and the regularity of its beats, and each term can be read directly
+(a penalty in bpm, a coefficient of variation). The weights were set by
+hand and not tuned. As shown in Section~\ref{sec:results}, this simple
+criterion is already enough to produce good results; a richer
+fitness designed with clinicians could probably fit better the shape of the fetal ECG.
+\vspace{0.5em}
+
+The fetal output is the one with the lowest penalty $p$. It is chosen
+without the annotations, and the same rule is applied to every method,
+FastICA included. Because the fitness relies on peak detection, it cannot
+be differentiated: this is why we use gradient-free, bio-inspired
+optimisers.
+
+
+\subsection{Algorithms}
+% PSO, ES, DE, GA; random search and identity as controls; FastICA as baseline; 300 evaluations each.
+
+\subsection{PSO Parameter Tuning}
+% Grid of 160 configurations on held-out windows; selected w = 0.55, c1 = c2 = 1.5, swarm 10, star.
+
+\section{Experimental Setup}
+% 7 methods x 3 signals x {4,3,2} channels x 5 seeds x 90 windows; F1 (15/50 ms) and alike.
+
+\section{Results}
+% Raw: optimisers beat FastICA; filtered: FastICA ahead; subtracted: ceiling for all.
+% Random search with the same fitness is close: the gain comes from the criterion.
+
+% \begin{figure*}[!t]
+%   \centering
+%   \includegraphics[width=\textwidth]{f1_50.pdf}
+%   \caption{F1 at 50\,ms per method, signal and number of channels (mean $\pm$ std over seeds).}
+%   \label{fig:f1}
+% \end{figure*}
+
+% \begin{table}[!t]
+%   \caption{F1 at 50\,ms, 4 channels}
+%   \label{tab:f1}
+%   \centering
+%   % from table_f1_50.csv
+% \end{table}
+
+% \begin{figure}[!t]
+%   \centering
+%   \includegraphics[width=\columnwidth]{convergence_4ch.pdf}
+%   \caption{Best fitness versus evaluations, 4 channels.}
+%   \label{fig:convergence}
+% \end{figure}
+
+\section{Discussion}
+
+\subsection{Added Value of Bio-Inspired Optimisation}
+% Optimisation lets us inject physiological knowledge, which FastICA cannot.
+
+\subsection{Difficulties}
+% Main obstacles met and how we overcame them.
+
+\subsection{Limitations and Perspectives}
+% Budget, detector tuned on the data; expert-designed fitness, hybrid FastICA->PSO, larger budget.
+
+\section{Conclusion}
+% Answer to the research question in two or three sentences.
+
+\section*{Author Contributions}
+% Who did what.
+
+% \bibliographystyle{IEEEtran}
+% \bibliography{refs}
+
+\end{document}
