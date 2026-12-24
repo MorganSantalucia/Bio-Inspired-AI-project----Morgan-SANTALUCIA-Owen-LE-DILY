@@ -107,6 +107,7 @@ beats dominate the abdominal channel, while the fetal beats are hidden.
 \end{figure}
 
 \subsection{BSS as an Optimisation Problem}
+\label{sec:optim}
 
 As in~\cite{masanori_blind_2011}, we search directly for the separating matrix.
 For a window with $n$ channels, the observations $\mathbf{X}$ are
@@ -131,6 +132,7 @@ fetal range (110--180\,bpm). The second term is small when the beats are
 regular. The fitness to minimise is
 \begin{equation}
   f(\mathbf{W}) = 2 \min_i p(y_i) + 2\,\overline{|\rho|},
+  \label{fitness}
 \end{equation}
 where $\overline{|\rho|}$ is the mean absolute correlation between outputs,
 which keeps the outputs different from each other. The output with the
@@ -154,25 +156,122 @@ optimisers.
 
 
 \subsection{Algorithms}
+In order to explore the value brought by bio-inspired AI to our problem, we decided 
+to test a wide variety of bio-inspired optimisation algorithms, suitable for real-valued optimisation.
+We used algorithms relying on very different heuristics, to study their performance on this specific 
+problem: Particle swarm optimisation (PSO); two evolutionary algorithms: Evolution strategies (ES) 
+and Differential evolution (DE); and a custom Genetic algorithm (GA).
+The implementation of these four algorithms relies on the \texttt{inspyred} Python library \cite{inspyred_2020}. One of 
+the most important parts of our work was the choice and the implementation of the main operators 
+and parameters of the algorithms.
+\subsubsection{Choice of the algorithms operators}
+all algorithms require a fitness function, a method to initialize the population, and a stop criterion. 
+The same are used for all four algorithms.
 
-\subsection{PSO Parameter Tuning}
+The fitness function is the penalised fitness defined in (\ref{fitness}). It accounts for the minimisation of
+the correlation between outputs, since our goal is to perform source separation. 
+
+The initialization procedure we have chosen is very simple: each gene of each individual, that is to say each element 
+of the $n \times n$ matrixes, is randomly sampled from a uniform distribution in the interval $[-1,1]$. We do not have 
+specific knowledge allowing us to initialize better individuals. Nevertheless, we made an attempt to use the separation 
+matrix resulting from the FastICA in the initialization, but it significantly worsened the quality of the results, 
+probably because of the bias introduced, hence the simple initialization procedure.
+
+Lastly, we made the choice of a stop criterion based on the number of evaluations. 
+It could have been interesting to try other approaches, with the idea of stopping earlier if a 
+convergence is found or if genetic diversity becomes too low.
+However, it was clear since the beginning of the project that the running time of all these
+population-based algorithms would not be able to compete with the running time of the FastICA. 
+Therefore, we decided to set up the same stop criterion for all algorithms, so that it is possible to
+compare their performance with an equivalent computational budget. With the same objective of doing a "fair"
+comparison of their performance, the population size (10) remains the same for all algorithms.
+
+\subsubsection{Evolutionary algorithms operators} 
+evolutionary algorithms require some more operators, to manage mutation, crossover, selection and replacement. 
+
+The Evolution strategies algorithm is a self-adaptive ES with multiple uncorrelated $\sigma$, with standards values 
+$\tau = \frac{1}{\sqrt{2\sqrt{n}}}$ and $\tau ' = \frac{1}{\sqrt{2n}}$.
+
+The Differential evolution algorithm is also implicitly adaptive.
+Replacement is performed with $(\mu + \lambda)$ elitism, and a tournament selection occurs with $k=2$. 
+
+We also tried to create a custom genetic algorithm, with operators selected according to their performance on a 
+small subset of the data (windows between 30\,s and 45\,s in every recording). The best results were obtained with gaussian mutations, blend crossover (equivalent to 
+arithmetic crossover with a bit of stochasticity), truncated rank-based selection and $(\mu + \lambda)$ replacement (Fig. \ref{fig:GA}).
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/GA.png}
+  \caption{Performance of the GA across generations for 
+  the recording r04, 15\,s window starting at 30\,s, for two replacement operators. \\ 
+  (a) $(\mu, \lambda)$ replacement.
+  (b) $(\mu + \lambda)$ replacement.}
+  \label{fig:GA}
+\end{figure}
+
+\subsubsection{PSO Parameter Tuning}
 
 \section{Experimental Setup}
+To compare the algorithms, we tested their performance on different configurations. Each algorithm is tested on each test window (excluding the windows used for tuning), for:
+\begin{itemize}
+  \item Three signals: raw, band-pass filtered, band-pass filtered \& maternal subtraction. 
+  This enables us to study the robustness of algorithms and their ability to detect fetal beats without a significant data preprocessing.
+  \item Three different number of channels (number of outputs): 4, 3 and 2
+  This aims at identifying algorithms that could perform with less information, with the idea of being able to make the measurements easier (less sensors) 
+  if it is the case.
+  \item Five different seeds. 
+\end{itemize}
+In each case, the bio-inspired algorithms (PSO, ES, DEA and GA) are compared with the results of FastICA, random search and with the non-separated signal.
 
 \section{Results}
+\label{sec:results}
 
 \section{Discussion}
 
 \subsection{Added Value of Bio-Inspired Optimisation}
-% 
+The main contribution of this project has been to demonstrate that with a certain amount of work on the definition of the problem and some constraints, 
+bio-inspired algorithms achieve performance comparable to FastICA, which is the state-of-the-art algorithm for BSS. Their performance can even be better in some cases 
+(use of the raw signal without preprocessing). However, this result is achieved at the cost of a computation time significantly higher. Therefore they are not
+suitable in a general case for replacing the usual method.
+
+This being said, a significant benefit can be identified: the combination of bio-inspired algorithms with physiological constraints carried out in this project
+automatically identifies the fetal source among the outputs, which FastICA alone cannot do. A certain amount of medical knowledge is therefore required to interpret
+the output of FastICA, but the output of our algorithms can be directly understood. 
+
 \subsection{Difficulties}
+The main difficulty we had to face for the project was more related to the good understanding of the specific problem we wanted to 
+solve than the application of optimisation algorithms. As it is often the case, the main challenge was the choice and definition 
+of the relevant metrics to evaluate the fitness and the quality of solutions. 
+We faced this challenges thanks to some previous knowledge of the problem, and with the help of relevant literature we found on the topic. 
+We also had to adapt to computational limitations: we tried another fitness function that relied on the computation of the mutual information
+between outputs, but it required excessively high computational ressources. The reasoning behind the choice of the fitness function is discussed 
+in section \ref{sec:optim}. Likewise, it wasn't easy to know which metric was more important for praticians: the heartrate, the correct identification
+of the QRS complexes, or the recovering of the signal itself; the same was also true for the choice of an experimental set-up.
+
+Regarding the optimisation algorithm, a tough but very interesting challenge was the choice of directions to explore: many heuristics exist, with a lot of 
+different algorithms, and for each of them a wide variety of parameters and operators can be chosen. Parameter tuning was of course a significant part
+of the project, but a certain knowledge of the rationale of the algorithms, thanks to the lectures and the labs, was also really helpful to get an intuition
+of which directions to explore to get an improvement in the quality of solutions. 
 % 
 \subsection{Limitations and Perspectives}
-% 
+It can be observed that the quality of the results depends more on the preprocessing and the conditions of the experience than on the algorithm
+that is used. The performance of all algorithms, including random search, are overall quite similar and the added value is rather small. This is partly due 
+to the physiological constraints existing in the fitness function, but also in the peak detector, which uses a fixed minimal distance between peaks, creating a 
+kind of regularisation of the signal. This is coherent with the scope of the project, which does not aim at retrieving the exact waveform but focuses on the detection of the fetal beats.
+Therefore, our approach is very specific to the problem, and cannot be directly used for other tasks of source separation, contrary to FastICA.
+
+Potential improvement could be found by reducing the computational time of bio-inspired algorithms, with the choice of a more relevant stop criterion, or 
+conversely by studying if further improvement can be observed if the computational budget is increased. 
+Smart initialisation could also be explored, as well as a combination of bio-inspired algorithms with FastICA to exploit the strenghts of both approaches.
+
 \section{Conclusion}
 % 
 \section*{Author Contributions}
-% W
+\begin{itemize}
+  \item Morgan SANTALUCIA: identification and preparation of the dataset, preprocessing (filtering, maternal extraction, windows), fitness function, ICA, PSO \& parameter tuning.
+  \item Owen LE DILY: preprocessing (peak detection), evaluation metrics, ES, DEA, GA \& choice of operators.
+  \item Both authors: definition of the optimisation problem, redaction of the report and intermediate presentation.
+
+\end{itemize}
 
 \bibliographystyle{IEEEtran}
 \bibliography{../Bibliography/biblio}
