@@ -15,13 +15,12 @@ Fetal ECG Extraction by Blind Source Separation}
 \maketitle
 
 \begin{abstract}
-blablab lablablablabl ablablablablablabla blablablablablablab lablablablabla blablabla
-blablablablabla blablablabl ablablablablabl ablablabla blablablablabla blablablablabla
-blablablabl ablablablablab lablablablablablab lablablablablabl ablabla blablablablabla
-blablab lablablablabl ablablablablablabla blablablablablablab lablablablabla blablabla
-blablablablabla blablablabl ablablablablabl ablablabla blablablablabla blablablablabla
-blablablabl ablablablablab lablablablablablab lablablablablabl ablabla blablablablabla
-\end{abstract}
+Non-invasive extraction of a fetal ECG is a classic problem in signal processing. 
+Dominated by the maternal component and noise, the fetal signal is difficult to extract cleanly, and there are a multitude of processing methods.
+This project explores blind source separation as an optimization problem, where the separation matrix is obtained using bio-inspired algorithms and a minimalist physiological fitness.
+A well-known database (PhysioNet Abdominal and Direct Fetal ECG) and comparison with a simple but effective method (FastICA) allow exploring this approach. In the absence of advanced knowledge in the biomedical field, the problem is reduced to detecting the fetal heartbeats, evaluated using the F1 metric.
+On raw signals with four channels, the bio-inspired algorithms reach an F1 of 0.57 against 0.50 for FastICA, while after maternal subtraction all methods reach about 0.98.
+The project shows that bio-inspired algorithms could contribute to the field as they allow the integration of physiological criteria in the search for the separation matrix.\end{abstract}
 
 \section{Introduction}
 
@@ -35,8 +34,8 @@ Recovering the exact waveform is left aside.
 \vspace{0.5em}
 
 Extracting the fetal ECG from these mixtures is a classic, and we have already faced it in previous courses.
-Several approaches do already exist: adaptive filtering with LMS or RLS, which needs a maternal reference signal~\cite{tudosa_lms_2012}; subtraction of an average maternal beat; and blind source separation (BSS), which recovers the sources from the mixtures alone. 
-The most classic BSS method is independent component analysis (ICA), in particular FastICA~\cite{jimenez-gonzalez_blind_2020, pal_blind_2013}. 
+Several approaches do already exist: adaptive filtering such as LMS, which needs a reference signal~\cite{tudosa_lms_2012}; subtraction of an average maternal beat; and blind source separation (BSS), which recovers the sources from the mixtures alone. 
+The most classic BSS method is independent component analysis (ICA)~\cite{pal_blind_2013}, in particular FastICA~\cite{jimenez-gonzalez_blind_2020}. 
 It relies on the assumption that the sources are independent and non-Gaussian.
 It does not use any knowledge about the topic in general and can be used either to separate instruments signatures during a concert than voices in an audio.
 \vspace{0.5em}
@@ -140,8 +139,8 @@ lowest penalty is taken as the fetal ECG, without using the annotations.
 Since the beats are found by peak detection, $f$ has no gradient, which is
 why we use bio-inspired optimisers.
 We are not clinical experts, so we kept the fitness deliberately simple.
-It only uses two facts that any articles gives about a fetal heart, its
-rate and the regularity of its beats, and each term can be read directly
+It only uses two facts about a fetal heart, its
+rate (with a wider range than the 120--160\,bpm given in~\cite{martens_robust_2007}) and the regularity of its beats, and each term can be read directly
 (a penalty in bpm, a coefficient of variation). The weights were set by
 hand and not tuned. As shown in Section~\ref{sec:results}, this simple
 criterion is already enough to produce good results; a richer
@@ -209,6 +208,22 @@ arithmetic crossover with a bit of stochasticity), truncated rank-based selectio
 \end{figure}
 
 \subsubsection{PSO Parameter Tuning}
+In order to explore the trade-offs seen during the lectures, in particular between exploration and exploitation, we decided to perform a parameter tuning of the PSO. 
+We tested 160 configurations playing with inertia, couples of cognitive and social rates (balanced or not), swarm sizes and two topologies (star and ring). 
+The swarm sizes are divisors of 300 in prder to use exactly the same budget of 300 evaluations.
+
+The tuning was done on 10 windows that are not used in the test set, with the three versions of the signals and three seeds. 
+The selection criterion was chosen before the tuning and does not use the annotations, the mean rank of the fitness on the raw and filtered signals. 
+The selected configuration is $w = 0.55$, $\phi_1 = \phi_2 = 1.5$, a swarm of 10 particles and the star topology. 
+This choice was stable when one window or one recording was left aside.
+
+The results are coherent with the rationale of the algorithm. 
+With a fixed budget, a small swarm performs more iterations and favours exploitation, which gives a better fitness. 
+A high inertia or very unbalanced rates lead to too much exploration, and the star topology, which shares the information faster, works better than the ring. 
+However, the F1 score changes very little between configurations, the tuning improves the fitness, but not the detection itself. 
+It could have been interesting to tune the ES and DE in the same way, but they kept the default parameters of \texttt{inspyred}, and the operators of the GA were only chosen on a few windows. 
+The tuning was also only done with 4 channels. 
+Therefore, the comparison between algorithms gives a small advantage to the PSO, and to a lesser extent to the GA.
 
 \section{Experimental Setup}
 To compare the algorithms, we tested their performance on different configurations. Each algorithm is tested on each test window (excluding the windows used for tuning), for:
@@ -224,6 +239,36 @@ In each case, the bio-inspired algorithms (PSO, ES, DEA and GA) are compared wit
 
 \section{Results}
 \label{sec:results}
+To evaluate the methods described earlier, the main metric used, as mentioned, is the F1 score. It is a simple metric that mainly assesses the correct detection of beats, and the shape of the extracted fetal ECG remains a separate issue.
+The F1 is calculated at 15\,ms and at 50\,ms, the latter being more common, and in any case both metrics lead to the same conclusions.
+Fig.~\ref{fig:f1} gives the F1 at 50\,ms for every method, signal and number of channels (mean over the 90 test windows, error bars giving the standard deviation over the five seeds).
+
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=\textwidth]{../results/final_analysis/f1_50.pdf}
+  \caption{F1 score (50\,ms tolerance) per method, signal and number of channels. Mean over the 90 test windows, error bars give the standard deviation over the five seeds.}
+  \label{fig:f1}
+\end{figure*}
+
+The first result we can point out concerns the raw signal. Bio-inspired methods are better because they incorporate physiological knowledge that independence alone cannot match.
+Whether it is 3 or 4 channels, the F1 is 0.07 to 0.10 higher than with FastICA (0.57 against 0.50 with 4 channels, 0.52--0.53 against 0.43 with 3 channels), because including information related to heart knowledge improves separation.
+This mean hides a difference between recordings: with 4 raw channels, the PSO reaches about 0.9 on r01 and r08, but only about 0.25 on r04 and r07, where the maternal ECG is mistaken for the fetal one.
+Without maternal subtraction, two-channel detection just cannot work because there are at least 3 sources to separate: the mother, the fetus, and the noise, and no result is satisfactory (F1 between 0.34 and 0.41 for all methods).
+
+Once filtering removes some of the noise, the separation assumptions are better met and FastICA can regain the upper hand with 4 channels (0.61 against 0.59 for the PSO), while with 3 channels, all the results look similar.
+
+When maternal subtraction is applied, following the template subtraction approach of~\cite{martens_robust_2007}, it is the preprocessing that does most of the work: all the methods reach between 0.97 and 0.99, including the non-separated signal (0.98), so that it becomes impossible to choose between them.
+
+Given this information, it is reasonable to conclude that the advantage of bio-inspired methods in this context mainly comes from the physiological information they allow us to incorporate. It is not really the optimizers themselves, as they are coded, that make the difference.
+Indeed, the random search, which uses the same fitness and the same budget, already reaches 0.55 with 4 raw channels and 0.51 with 3 raw channels, above FastICA and just below the bio-inspired optimizers.
+This conclusion is reinforced when we see that, every time, the different bio-inspired optimizers give very similar results, whether they are tuned or not.
+
+Since the coded fitness mainly rewards rhythm, this is a rather consistent result, that we can explore further on the alike side.
+
+Indeed, the alike metric measures the form of the QRS complexes at the annotated positions, compared with the mean QRS of the direct signal, as in~\cite{jimenez-gonzalez_blind_2020}.
+On the raw signals with 4 channels, the non-separated signal obtains the best alike (0.65), against 0.59 to 0.61 for the bio-inspired optimizers and 0.49 for FastICA, although it has the worst F1.
+After maternal subtraction, FastICA has a little better shape (0.86 against 0.84 for the bio-inspired optimizers).
+The alike metric therefore does not measure the quality of the separation for our goal, and confirms that our approach recovers the timing of the fetal beats rather than their exact waveform.
 
 \section{Discussion}
 
@@ -264,7 +309,11 @@ conversely by studying if further improvement can be observed if the computation
 Smart initialisation could also be explored, as well as a combination of bio-inspired algorithms with FastICA to exploit the strenghts of both approaches.
 
 \section{Conclusion}
-% 
+
+This project therefore allowed us to get hands-on experience with bio-inspired methods in the context of a problem that interests us. 
+The results show that the main advantage of these optimisation methods is their ability to integrate physiological information into the search, rather than the optimiser itself. 
+A project like this, guided by ECG experts, could probably lead to fitness functions that, in addition to detecting beats, could also recover the waveform of the fetal ECG to some extent.
+
 \section*{Author Contributions}
 \begin{itemize}
   \item Morgan SANTALUCIA: identification and preparation of the dataset, preprocessing (filtering, maternal extraction, windows), fitness function, ICA, PSO \& parameter tuning.
