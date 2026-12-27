@@ -41,13 +41,13 @@ It relies on the assumption that the sources are independent and non-Gaussian.
 It does not use any knowledge about the topic in general and can be used either to separate instruments signatures during a concert or voices in an audio.
 
 
-In this project, we seek to exploit one more approach: we treat BSS as an optimisation problem and solve it with bio-inspired algorithms. 
+In this project, we seek to exploit one more approach: we treat BSS as an optimization problem and solve it with bio-inspired algorithms. 
 We search for the separating matrix that gives an output with plausible fetal heart characteristics (110--180 bpm, regular beats), while keeping the outputs different from each other. 
 This approach is based on a peak detector, so it cannot be differentiated. 
-Gradient-free methods such as Particle Swarm Optimisation (PSO) and evolutionary algorithms can be seen, in the context of the course, as a natural choice~\cite{masanori_blind_2011}.
+Gradient-free methods such as Particle Swarm Optimization (PSO) and evolutionary algorithms can be seen, in the context of the course, as a natural choice~\cite{masanori_blind_2011}.
 
 
-The question we try to investigate is: \emph{when does a bio-inspired optimiser bring
+The question we try to investigate is: \emph{when does a bio-inspired optimizer bring
 added value for this problem, and where does this value come from?} 
 To answer it, we compare PSO, an evolution strategy (ES), differential evolution (DE) and a genetic algorithm (GA) with FastICA, a random search and no separation, with the same budget for all the search methods, on three preprocessing levels and two to four channels.
 
@@ -99,18 +99,18 @@ beats dominate the abdominal channel, while the fetal beats are hidden.
   \label{fig:extraction}
 \end{figure}
 
-\subsection{BSS as an Optimisation Problem}
+\subsection{BSS as an Optimization Problem}
 \label{sec:optim}
 
 As in~\cite{masanori_blind_2011}, we search directly for the separating matrix.
 For a window with $n$ channels, the observations $\mathbf{X}$ are
-standardised (zero mean, unit variance per channel) and the outputs are
+standardized (zero mean, unit variance per channel) and the outputs are
 $\mathbf{Y} = \mathbf{W}\mathbf{X}$, with
-the $n \times n$ matrix $\mathbf{W}$ initialised in $[-1, 1]$. A candidate solution is therefore a
+the $n \times n$ matrix $\mathbf{W}$ initialized in $[-1, 1]$. A candidate solution is therefore a
 vector of $n^2$ real values.
 
 
-Unlike~\cite{masanori_blind_2011, zhang_application_2009}, which minimise a statistical
+Unlike~\cite{masanori_blind_2011, zhang_application_2009}, which minimize a statistical
 criterion, our fitness simply checks whether one output looks like a fetal
 heartbeat. Beats are detected with a simple peak detector (\texttt{find\_peaks}):
 minimum distance between beats, at most 195\,bpm and a
@@ -122,7 +122,7 @@ On each output $y_i$, we detect the beats and compute a penalty
 \end{equation}
 where HR is the heart rate in bpm. The first term is zero when HR is in the
 fetal range (110--180\,bpm). The second term is small when the beats are
-regular. The fitness to minimise is
+regular. The fitness to minimize is
 \begin{equation}
   f(\mathbf{W}) = 2 \min_i p(y_i) + 2\,\overline{|\rho|},
   \label{fitness}
@@ -141,9 +141,9 @@ fitness designed with clinicians could probably fit better the shape of the feta
 
 \subsection{Algorithms}
 In order to explore the value brought by bio-inspired AI to our problem, we decided 
-to test a wide variety of bio-inspired algorithms, suitable for real-valued optimisation.
+to test a wide variety of bio-inspired algorithms, suitable for real-valued optimization.
 We used algorithms relying on different heuristics, to study their performance on this specific 
-problem: Particle swarm optimisation (PSO); two evolutionary algorithms: Evolution strategies (ES) 
+problem: Particle swarm optimization (PSO); two evolutionary algorithms: Evolution strategies (ES) 
 and Differential evolution (DE); and a custom Genetic algorithm (GA).
 The implementation of these four algorithms relies on the \texttt{inspyred} Python library \cite{inspyred_2020}. One of 
 the most important parts of our work was the choice and implementation of the main operators 
@@ -152,7 +152,7 @@ and parameters of the algorithms.
 all algorithms require a fitness function, a method to initialize the population, and a stop criterion. 
 The same are used for all four algorithms.
 
-The fitness function is the penalised fitness defined in (\ref{fitness}). It accounts for the minimisation of
+The fitness function is the penalized fitness defined in (\ref{fitness}). It accounts for the minimization of
 the correlation between outputs, since our goal is to perform source separation. 
 
 The initialization procedure we have chosen is very simple: each gene of each individual, that is to say each element 
@@ -254,7 +254,7 @@ The alike metric does not measure the quality of the separation for our goal, an
 
 \section{Discussion}
 
-\subsection{Added Value of Bio-Inspired Optimisation}
+\subsection{Added Value of Bio-Inspired Optimization}
 The main contribution of this project has been to demonstrate that with a certain amount of work on the definition of the problem and some constraints, 
 bio-inspired algorithms achieve performance comparable to FastICA, which is the state-of-the-art algorithm for BSS. Their performance can even be better in some cases 
 (use of the raw signal without preprocessing). However, this result is achieved at the cost of a computation time significantly higher. Therefore they are not
@@ -266,14 +266,14 @@ the output of FastICA, but the output of our algorithms can be directly understo
 
 \subsection{Difficulties}
 The main difficulty we had to face for the project was more related to the understanding of the problem we wanted to 
-solve than the application of optimisation algorithms. As it is often the case, the main challenge was the choice and definition 
+solve than the application of optimization algorithms. As it is often the case, the main challenge was the choice and definition 
 of the relevant metrics to evaluate the fitness and the quality of solutions. 
 We faced this challenges thanks to previous knowledge of the problem, and with the help of relevant literature we found. 
 We also had to adapt to computational limitations: we tried another fitness function that relied on the mutual information
 between outputs, but it required excessively high computational ressources. Likewise, it wasn't easy to know which metric was more important in practice: the heartrate, the correct identification
 of the QRS complexes, or the recovering of the signal itself; the same was also true for the choice of an experimental set-up.
 
-Regarding the optimisation algorithm, a tough but very interesting challenge was the choice of directions to explore: many heuristics exist, with a lot of 
+Regarding the optimization algorithm, a tough but very interesting challenge was the choice of directions to explore: many heuristics exist, with a lot of 
 different algorithms, and for each of them a wide variety of parameters and operators can be chosen. Parameter tuning was of course a significant part
 of the project, but a certain knowledge of the rationale of the algorithms, thanks to the lectures and the labs, was also really helpful to get an intuition
 of which directions to explore to get an improvement in the quality of solutions. 
@@ -282,17 +282,17 @@ of which directions to explore to get an improvement in the quality of solutions
 It can be observed that the quality of the results depends more on the preprocessing and the conditions of the experience than on the algorithm
 that is used. The performance of all algorithms, including random search, are overall quite similar and the added value is rather small. This is partly due 
 to the physiological constraints existing in the fitness function, but also in the peak detector, which uses a fixed minimal distance between peaks, creating a 
-kind of regularisation of the signal. This is coherent with the scope of the project, which does not aim at retrieving the exact waveform but focuses on the detection of the fetal beats.
+kind of regularization of the signal. This is coherent with the scope of the project, which does not aim at retrieving the exact waveform but focuses on the detection of the fetal beats.
 Therefore, our approach is very specific to the problem, and cannot be directly used for other tasks of source separation, contrary to FastICA.
 
 Potential improvement could be found by reducing the computational time of bio-inspired algorithms, with the choice of a more relevant stop criterion, or 
 conversely by studying if further improvement can be observed if the computational budget is increased. 
-Smart initialisation could also be explored, as well as a combination of bio-inspired algorithms with FastICA to exploit the strenghts of both approaches.
+Smart initialization could also be explored, as well as a combination of bio-inspired algorithms with FastICA to exploit the strenghts of both approaches.
 
 \section{Conclusion}
 
 This project therefore allowed us to get hands-on experience with bio-inspired methods in the context of a problem that interests us. 
-The results show that the main advantage of these optimisation methods is their ability to integrate physiological information into the search, rather than the optimiser itself. 
+The results show that the main advantage of these optimization methods is their ability to integrate physiological information into the search, rather than the optimizer itself. 
 A project like this, guided by ECG experts, could probably lead to fitness functions that, in addition to detecting beats, could also recover the waveform of the fetal ECG to some extent.
 
 \clearpage
@@ -300,7 +300,7 @@ A project like this, guided by ECG experts, could probably lead to fitness funct
 \begin{itemize}
   \item Morgan SANTALUCIA: identification and preparation of the dataset, preprocessing (filtering, maternal extraction, windows), fitness function, ICA, PSO \& parameter tuning.
   \item Owen LE DILY: preprocessing (peak detection), evaluation metrics, ES, DEA, GA \& choice of operators.
-  \item Both authors: definition of the optimisation problem, redaction of the report and intermediate presentation.
+  \item Both authors: definition of the optimization problem, redaction of the report and intermediate presentation.
 
 \end{itemize}
 
@@ -310,7 +310,7 @@ A project like this, guided by ECG experts, could probably lead to fitness funct
 \section*{Use of Generative AI}
 Generative AI has been used in this project as a support tool, within a defined scope.
 Since we are not ECG specialists, it helped us to understand some principles and formulas from the literature, and to check that our processing steps and interpretations remained consistent with the case study.
-It was also used to debug some parts of the code, to harmonise the parts written by the two authors, and to plot intermediate results during the development.
+It was also used to debug some parts of the code, to harmonize the parts written by the two authors, and to plot intermediate results during the development.
 Finally, some passages of the report were rephrased with it (Sections~\ref{sec:introduction}, \ref{sec:method} and~\ref{sec:results}) to fit within 4 pages.
 The exploration and the work presented in this project were mostly done by ourselves.
 
