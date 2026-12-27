@@ -31,10 +31,12 @@ def best_fitness_observer(population, num_generations, num_evaluations, args):
     args["history"].append((num_evaluations, min(ind.fitness for ind in population)))
 
 
-def run_pso(random, x, fs_x, **kwargs):
+def run_pso(random, x, fs_x, topology="star", **kwargs):
     n = x.shape[0]
     algorithm = inspyred.swarm.PSO(random)
     algorithm.topology = inspyred.swarm.topologies.star_topology
+    if topology == "ring":                 # only used in the PSO tuning
+        algorithm.topology = inspyred.swarm.topologies.ring_topology
     algorithm.terminator = inspyred.ec.terminators.evaluation_termination
     algorithm.observer = best_fitness_observer
     kwargs["history"] = []

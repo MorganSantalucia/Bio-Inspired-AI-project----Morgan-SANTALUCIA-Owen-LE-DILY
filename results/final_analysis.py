@@ -1,33 +1,23 @@
 """
-Analysis of the final campaign (results of final_campaign.py).
-
-For every condition (signal type x number of channels) and every method:
-- mean F1 (15 and 50 ms) and mean alike over the 90 test windows,
-  +/- standard deviation over the 5 seeds;
-- convergence curves of the optimisers, for 4, 3 and 2 channels (best fitness found vs number of evaluations).
-
-Outputs, in final_analysis/ (next to this file): table_<metric>.csv and figures (png + pdf).
-Usage: python final_analysis.py
+Analysis of the final campaign: tables and bar plots of the F1 (15 and 50 ms) and alike,
+and convergence curves of the search methods. Everything is saved in final_analysis/.
 """
 
-import glob
 import pickle
 from pathlib import Path
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
 
 RESULTS_DIR = Path(__file__).parent / "final_campaign"
 OUT_DIR = Path(__file__).parent / "final_analysis"
 
-METHODS = ["identity", "fastica", "random", "pso", "es", "dea", "ga"]
-OPTIMISERS = ["random", "pso", "es", "dea", "ga"]
+METHODS = {"identity": "Identity", "fastica": "FastICA", "random": "Random",
+           "pso": "PSO", "es": "ES", "dea": "DE", "ga": "GA"}
 SIGNALS = ["raw", "filtered", "subtracted"]
 CHANNELS = [4, 3, 2]
 METRICS = {"f1_50": "F1 (50 ms)", "f1_15": "F1 (15 ms)", "alike": "alike"}
-LABELS = {"identity": "Identity", "fastica": "FastICA", "random": "Random",
-          "pso": "PSO", "es": "ES", "dea": "DE", "ga": "GA"}
 
 
 def save(fig, name):
@@ -36,64 +26,51 @@ def save(fig, name):
     plt.close(fig)
 
 
-def table(runs, metric):
-    # mean over the windows for each seed, then mean and std over the seeds
-    per_seed = runs.groupby(["signal", "n_channels", "method", "seed"])[metric].mean()
-    mean = per_seed.groupby(["signal", "n_channels", "method"]).mean().unstack("method")[METHODS].loc[SIGNALS]
-    std = per_seed.groupby(["signal", "n_channels", "method"]).std().unstack("method")[METHODS].loc[SIGNALS]
-    mean.round(3).astype(str).add(" ± ").add(std.round(3).astype(str)).to_csv(OUT_DIR / f"table_{metric}.csv")
-    return mean, std
+def mean_and_std(runs, metric):
+    # Mean over the 90 windows for each seed, then mean and std over the 5 seeds
+    per_seed = runs.groupby(["signal", "n_channels", "seed", "method"])[metric].mean().unstack()[list(METHODS)]
+    seeds = per_seed.groupby(["signal", "n_channels"])
+    return seeds.mean().loc[SIGNALS], seeds.std().loc[SIGNALS]
 
 
-def fig_metric(mean, std, metric):
-    # one panel per signal type, grouped bars: channels on the x axis, one bar per method
-    fig, axes = plt.subplots(1, len(SIGNALS), figsize=(15, 4), sharey=True)
-    width = 0.8 / len(METHODS)
-    for ax, sig in zip(axes, SIGNALS):
-        for k, m in enumerate(METHODS):
-            x = np.arange(len(CHANNELS)) + (k - len(METHODS) / 2 + 0.5) * width
-            ax.bar(x, mean.loc[sig][m].loc[CHANNELS], width, yerr=std.loc[sig][m].loc[CHANNELS], label=LABELS[m])
-        ax.set_xticks(range(len(CHANNELS)), [f"{c} channels" for c in CHANNELS])
-        ax.set_title(sig)
+def plot_metric(mean, std, metric):
+    # One panel per signal, one group of bars per number of channels
+    fig, axes = plt.subplots(1, 3, figsize=(15, 4), sharey=True)
+    for ax, signal in zip(axes, SIGNALS):
+        mean.loc[signal].loc[CHANNELS].plot.bar(ax=ax, yerr=std.loc[signal].loc[CHANNELS], width=0.8, rot=0,
+                                                legend=False, title=signal, xlabel="", ylabel=METRICS[metric])
+        ax.set_xticklabels([f"{n} channels" for n in CHANNELS])
         ax.grid(axis="y", alpha=0.3)
-    axes[0].set_ylabel(METRICS[metric])
-    axes[0].legend(fontsize=8, ncol=2)
+    axes[0].legend(METHODS.values(), fontsize=8, ncol=2)
     save(fig, metric)
 
 
-def fig_convergence(n_channels=4):
-    # median over windows and seeds of the best fitness found so far
-    grid = np.arange(10, 301, 10)
-    fig, axes = plt.subplots(1, len(SIGNALS), figsize=(15, 4))
-    for ax, sig in zip(axes, SIGNALS):
-        for m in OPTIMISERS:
+def plot_convergence(n_channels):
+    # Best fitness found so far, median over the windows and the seeds
+    evaluations = np.arange(10, 301, 10)
+    fig, axes = plt.subplots(1, 3, figsize=(15, 4))
+    for ax, signal in zip(axes, SIGNALS):
+        for method in ["random", "pso", "es", "dea", "ga"]:
             curves = []
-            for file in glob.glob(str(RESULTS_DIR / "details" / f"{m}_{sig}_{n_channels}ch_seed*.pkl")):
-                with open(file, "rb") as f:
-                    for run in pickle.load(f).values():
-                        evals, best = np.array(run["history"]).T
-                        idx = np.searchsorted(evals, grid, side="right") - 1
-                        curves.append(np.where(idx >= 0, best[np.clip(idx, 0, None)], np.nan))
-            ax.plot(grid, np.nanmedian(curves, axis=0), label=LABELS[m])
-        ax.set_title(f"{sig}, {n_channels} channels")
-        ax.set_xlabel("fitness evaluations")
+            for file in (RESULTS_DIR / "details").glob(f"{method}_{signal}_{n_channels}ch_seed*.pkl"):
+                for run in pickle.loads(file.read_bytes()).values():
+                    n_evals, best = np.array(run["history"]).T
+                    curves.append(best[np.searchsorted(n_evals, evaluations, side="right") - 1])
+            ax.plot(evaluations, np.median(curves, axis=0), label=METHODS[method])
+        ax.set(title=f"{signal}, {n_channels} channels", xlabel="fitness evaluations")
         ax.grid(alpha=0.3)
     axes[0].set_ylabel("best fitness so far (median)")
     axes[0].legend()
     save(fig, f"convergence_{n_channels}ch")
 
 
-def main():
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
+if __name__ == "__main__":
+    OUT_DIR.mkdir(exist_ok=True)
     runs = pd.read_csv(RESULTS_DIR / "runs.csv")
     for metric in METRICS:
-        mean, std = table(runs, metric)
-        fig_metric(mean, std, metric)
-        print(f"\nMean {metric} over the test windows (rows: signal, channels):")
-        print(mean.round(3).to_string())
+        mean, std = mean_and_std(runs, metric)
+        (mean.round(3).astype(str) + " ± " + std.round(3).astype(str)).to_csv(OUT_DIR / f"table_{metric}.csv")
+        plot_metric(mean, std, metric)
+        print(f"\n{METRICS[metric]}\n{mean.round(3).to_string()}")
     for n_channels in CHANNELS:
-        fig_convergence(n_channels)
-
-
-if __name__ == "__main__":
-    main()
+        plot_convergence(n_channels)

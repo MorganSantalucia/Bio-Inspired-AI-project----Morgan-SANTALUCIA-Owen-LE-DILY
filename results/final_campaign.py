@@ -1,205 +1,104 @@
 """
-Final campaign: every method on the 90 test windows, for every signal type, number of channels and seed.
-
-Methods: identity (no separation), FastICA, random search, PSO (tuned), ES, DE, GA.
-Signals: raw, filtered, filtered + maternal subtraction. Channels: 4, 3, 2. Seeds: 42, 73, 28, 3, 7.
-The windows t0 = 30 s and 165 s were used for the PSO tuning and are left out.
-Every optimiser (and the random search) gets 300 fitness evaluations.
-
-Results in final_campaign/:
-- runs.csv: one row per run (fitness, F1, alike, heart rate, run time...)
-- details/<condition>.pkl: W, convergence history and fetal penalties of every window
-  (the outputs are not saved, they are rebuilt with Y = W @ standardise(window))
-
-A condition whose details file already exists is skipped, so the campaign can be resumed.
+Final campaign: 7 methods x 3 signals x 4, 3 or 2 channels x 5 seeds, on the 90 test windows.
+Saved in final_campaign/: one row per run in runs.csv (fitness, F1 at 15 and 50 ms, alike),
+and the convergence of the search methods in details/. These files are read by final_analysis.py.
 """
 
-import os
-import sys
-import time
 import pickle
+import sys
+from concurrent.futures import ProcessPoolExecutor
+from itertools import product
 from pathlib import Path
 from random import Random
-from concurrent.futures import ProcessPoolExecutor, as_completed
 
 import numpy as np
 import pandas as pd
-from sklearn.decomposition import FastICA
 
 HERE = Path(__file__).parent
-sys.path.append(str(HERE.parent))     # to import utils/ from the root of the repo
+OUT_DIR = HERE / "final_campaign"
+sys.path.append(str(HERE.parent))     # to import utils/
 
-import utils.bioinspired as bioinspired
 from utils.bioinspired import standardise, generator, fitness, run_pso, run_es, run_dea, run_ga
 from utils.data import load_data
-from utils.preprocessing import observation_matrices, bandpass_all, maternal_beats, subtract_mother
-from utils.detection import detect_peaks, fetal_penalty, F1, alike
+from utils.detection import evaluate_outputs
+from utils.preprocessing import (observation_matrices, bandpass_all, maternal_beats, subtract_mother, cut_windows, qrs_in_windows)
+from utils.separation import fastica_all, fetal_output
 
-
-DATA_DIR = HERE.parent / "csv"
-OUT_DIR = HERE / "final_campaign"
-
-ABDOMINAL_CHANNELS = ["Abdomen_1", "Abdomen_2", "Abdomen_3", "Abdomen_4"]
-WINDOW_DURATION = 15
-TUNING_STARTS = [30, 165]
-F_LOW, F_HIGH, FILTER_ORDER = 5, 40, 4
-
+# What we compare
 METHODS = ["identity", "fastica", "random", "pso", "es", "dea", "ga"]
-SIGNAL_TYPES = ["raw", "filtered", "subtracted"]
-CHANNEL_COUNTS = [4, 3, 2]
+SIGNALS = ["raw", "filtered", "subtracted"]
+CHANNELS = [4, 3, 2]
 SEEDS = [42, 73, 28, 3, 7]
 
-MAX_EVALUATIONS = 300
-POP_SIZE = 10
-PSO_ARGS = {"inertia": 0.55, "cognitive_rate": 1.5, "social_rate": 1.5}   # result of the PSO tuning
+# Same budget for every search method
+BUDGET = {"pop_size": 10, "max_evaluations": 300}
+PSO_ARGS = {"inertia": 0.55, "cognitive_rate": 1.5, "social_rate": 1.5}     # result of the PSO tuning
 
-N_JOBS = max(1, (os.cpu_count() or 2) - 1)
+# Windows of 15 s, without the two used for the tuning (30 s and 165 s)
+DURATION = 15
+STARTS = [t0 for t0 in range(0, 300, DURATION) if t0 not in (30, 165)]
 
+# Data: the three versions of the signals, cut into windows
+signals, qrs, _, fs = load_data(HERE.parent / "csv")
+fs = int(fs)                          # 1000 Hz
+records, raw = observation_matrices(signals, ["Abdomen_1", "Abdomen_2", "Abdomen_3", "Abdomen_4"])
+_, filtered = bandpass_all(raw, records, fs, 5, 40, 4)
+subtracted = {rec: subtract_mother(filtered[rec], maternal_beats(filtered[rec], fs), fs) for rec in records}
 
-def load_windows():
-    signals, qrs, channels, fs = load_data(DATA_DIR)
-    records, X = observation_matrices(signals, ABDOMINAL_CHANNELS)
-    _, X_f = bandpass_all(X, records, fs, F_LOW, F_HIGH, FILTER_ORDER)
-    maternal_peaks = {rec: maternal_beats(X_f[rec], fs) for rec in records}
-    X_res = {rec: subtract_mother(X_f[rec], maternal_peaks[rec], fs) for rec in records}
-    full = {"raw": X, "filtered": X_f, "subtracted": X_res}
+windows = {name: cut_windows(X, records, DURATION * fs, STARTS)
+           for name, X in zip(SIGNALS, [raw, filtered, subtracted])}
 
-    n = int(WINDOW_DURATION * fs)
-    n_windows = X[records[0]].shape[1] // n
-    starts = [k * WINDOW_DURATION for k in range(n_windows) if k * WINDOW_DURATION not in TUNING_STARTS]
-
-    windows = {sig: {rec: {t0: full[sig][rec][:, int(t0 * fs): int(t0 * fs) + n] for t0 in starts} for rec in records}
-               for sig in SIGNAL_TYPES}
-    direct, annotations = {}, {}
-    for rec in records:
-        d = signals[rec]["Direct_1"].to_numpy()
-        q = qrs.loc[qrs["record"] == rec, "t_s"].to_numpy()
-        direct[rec] = {t0: d[int(t0 * fs): int(t0 * fs) + n] for t0 in starts}
-        annotations[rec] = {t0: q[(q >= t0) & (q < t0 + WINDOW_DURATION)] - t0 for t0 in starts}
-    return records, starts, windows, direct, annotations, fs
+# Reference, only used for the evaluation: direct fetal ECG and annotated beats
+direct = {rec: {t0: signals[rec]["Direct_1"].to_numpy()[t0 * fs:(t0 + DURATION) * fs] for t0 in STARTS}
+          for rec in records}
+annotations = qrs_in_windows(qrs, records, STARTS, DURATION)
 
 
-def history_observer(population, num_generations, num_evaluations, args):
-    # replaces best_fitness_observer, which writes statistics.csv (parallel runs would share the file)
-    best = min(ind.fitness for ind in population)
-    previous = args["history"][-1][1] if args["history"] else np.inf
-    args["history"].append((num_evaluations, min(best, previous)))
-
-
-def run_fastica(x, seed):
-    ica = FastICA(n_components=x.shape[0], whiten="unit-variance", max_iter=1000, random_state=seed)
-    ica.fit_transform(x.T)
-    return ica.components_ @ np.diag(x.std(axis=1)), {"n_iter": ica.n_iter_}
-
-
-def random_search(xs, fs, seed):
-    n = xs.shape[0]
-    random, args = Random(seed), {"num_vars": n * n, "pop_init_range": [-1, 1]}
-    best_W, best_fit, history = None, np.inf, []
-    for k in range(1, MAX_EVALUATIONS + 1):
-        W = np.reshape(generator(random, args), (n, n))
-        fit = fitness(W, xs, fs)
-        if fit < best_fit:
-            best_W, best_fit = W, fit
-        if k % POP_SIZE == 0:
-            history.append((k, best_fit))
-    return best_W, history
-
-
-def run_method(method, x, fs, seed):
-    # returns W (outputs: Y = W @ standardise(x)), the convergence history and extra info
-    n = x.shape[0]
-    xs = standardise(x)
-    common = {"pop_size": POP_SIZE, "max_evaluations": MAX_EVALUATIONS}
+def separate(method, x, seed):
+    # Outputs Y = W x of one window, and history = [(number of evaluations, best fitness so far), ...]
+    n, x, random = len(x), standardise(x), Random(seed)
+    search_space = {"num_vars": n * n, "pop_init_range": [-1, 1]}
     if method == "identity":
-        return np.eye(n), [], {}
-    if method == "fastica":
-        W, extra = run_fastica(x, seed)
-        return W, [], extra
+        return x, []
     if method == "random":
-        W, history = random_search(xs, fs, seed)
+        candidates = [generator(random, search_space).reshape(n, n) for _ in range(BUDGET["max_evaluations"])]
+        scores = [fitness(W, x, fs) for W in candidates]
+        W, history = candidates[np.argmin(scores)], enumerate(scores, 1)
     elif method == "pso":
-        W, _, history = run_pso(Random(seed), xs, fs, num_vars=n * n, pop_init_range=[-1, 1], **PSO_ARGS, **common)
-    elif method == "es":
-        W, _, history = run_es(Random(seed), xs, fs, **common)
-    elif method == "dea":
-        W, _, history = run_dea(Random(seed), xs, fs, **common)
-    elif method == "ga":
-        W, _, history = run_ga(Random(seed), xs, fs, **common)
-    return W, history, {}
+        W, _, history = run_pso(random, x, fs, **search_space, **PSO_ARGS, **BUDGET)
+    else:
+        run = {"es": run_es, "dea": run_dea, "ga": run_ga}[method]
+        W, _, history = run(random, x, fs, **BUDGET)
+    evaluations, scores = zip(*history)
+    return W @ x, list(zip(evaluations, np.minimum.accumulate(scores)))
 
 
-def condition_name(method, sig, n_ch, seed):
-    return f"{method}_{sig}_{n_ch}ch_seed{seed}"
+def run_condition(method, signal, n_channels, seed):
+    # One method on the 90 windows, for one signal, one number of channels and one seed
+    x = {rec: {t0: windows[signal][rec][t0][:n_channels] for t0 in STARTS} for rec in records}
+    if method == "fastica":
+        Y, _, _ = fastica_all(x, records, STARTS, seed)
+    else:
+        Y, details = {rec: {} for rec in records}, {}
+        for rec, t0 in product(records, STARTS):
+            Y[rec][t0], history = separate(method, x[rec][t0], seed)
+            details[rec, t0] = {"history": history}
+        if method != "identity":
+            with open(OUT_DIR / "details" / f"{method}_{signal}_{n_channels}ch_seed{seed}.pkl", "wb") as f:
+                pickle.dump(details, f)
+
+    fetal = {rec: {t0: fetal_output(Y[rec][t0], fs) for t0 in STARTS} for rec in records}
+    f1_15, f1_50, alike = evaluate_outputs(fetal, annotations, direct, records, STARTS, fs)
+    runs = pd.DataFrame({"f1_15": f1_15.stack(), "f1_50": f1_50.stack(), "alike": alike.stack()})
+    runs["fitness"] = [fitness(np.eye(n_channels), Y[rec][t0], fs) for rec, t0 in runs.index]
+    runs = runs.rename_axis(["record", "t0"]).reset_index()
+    return runs.assign(method=method, signal=signal, n_channels=n_channels, seed=seed)
 
 
-def run_condition(method, sig, n_ch, seed, windows_sig, direct, annotations, fs):
-    bioinspired.best_fitness_observer = history_observer
-    rows, details = [], {}
-    for rec in windows_sig:
-        for t0, x_full in windows_sig[rec].items():
-            x = x_full[:n_ch]
-            start = time.perf_counter()
-            W, history, extra = run_method(method, x, fs, seed)
-            run_time = time.perf_counter() - start
-
-            Y = W @ standardise(x)
-            penalties = [fetal_penalty(Y[i], fs) for i in range(n_ch)]
-            chosen = int(np.argmin(penalties))          # same choice as fetal_output
-            y = Y[chosen]
-            peaks = detect_peaks(y, fs)
-            ann = annotations[rec][t0]
-            p15, r15, f15 = F1(ann, peaks)
-            p50, r50, f50 = F1(ann, peaks, size=0.05)
-            hr = 60 / np.median(np.diff(peaks)) if len(peaks) > 1 else np.nan
-            hr_ref = 60 / np.median(np.diff(ann)) if len(ann) > 1 else np.nan
-
-            rows.append({"method": method, "signal": sig, "n_channels": n_ch, "seed": seed, "record": rec, "t0": t0,
-                         "fitness": fitness(W, standardise(x), fs), "fetal_penalty": penalties[chosen],
-                         "chosen_output": chosen,
-                         "f1_15": f15, "precision_15": p15, "recall_15": r15,
-                         "f1_50": f50, "precision_50": p50, "recall_50": r50,
-                         "alike": alike(y, direct[rec][t0], ann, fs),
-                         "n_detected": len(peaks), "n_annotated": len(ann),
-                         "hr_detected": hr, "hr_reference": hr_ref, "hr_error": abs(hr - hr_ref),
-                         "n_evaluations": history[-1][0] if history else 0,
-                         "fastica_n_iter": extra.get("n_iter", np.nan),
-                         "run_time": run_time})
-            details[(rec, t0)] = {"W": W, "history": history, "penalties": penalties}
-
-    with open(OUT_DIR / "details" / f"{condition_name(method, sig, n_ch, seed)}.pkl", "wb") as f:
-        pickle.dump(details, f)
-    return rows
-
-
-def main():
+if __name__ == "__main__":
     (OUT_DIR / "details").mkdir(parents=True, exist_ok=True)
-    runs_file = OUT_DIR / "runs.csv"
-
-    records, starts, windows, direct, annotations, fs = load_windows()
-
-    conditions = [(m, sig, n_ch, seed) for sig in SIGNAL_TYPES for n_ch in CHANNEL_COUNTS for seed in SEEDS for m in METHODS
-                  if not (OUT_DIR / "details" / f"{condition_name(m, sig, n_ch, seed)}.pkl").exists()]
-    print(f"{len(conditions)} conditions to run on {len(records) * len(starts)} windows, {N_JOBS} parallel jobs")
-
-    # drop the rows of a condition that was interrupted (it is run again)
-    if runs_file.exists():
-        prev = pd.read_csv(runs_file)
-        todo = {condition_name(*c) for c in conditions}
-        names = [condition_name(*c) for c in zip(prev["method"], prev["signal"], prev["n_channels"], prev["seed"])]
-        prev[[name not in todo for name in names]].to_csv(runs_file, index=False)
-
-    start = time.perf_counter()
-    with ProcessPoolExecutor(max_workers=N_JOBS) as pool:
-        futures = {pool.submit(run_condition, m, sig, n_ch, seed, windows[sig], direct, annotations, fs): (m, sig, n_ch, seed)
-                   for m, sig, n_ch, seed in conditions}
-        for k, future in enumerate(as_completed(futures), 1):
-            rows = pd.DataFrame(future.result())
-            rows.to_csv(runs_file, mode="a", header=not runs_file.exists(), index=False)
-            elapsed = (time.perf_counter() - start) / 60
-            print(f"[{k}/{len(conditions)}] {condition_name(*futures[future])}: F1 = {rows['f1_50'].mean():.3f}, "
-                  f"{elapsed:.1f} min")
-
-
-if __name__ == "__main__":       # needed on Windows for the process pool
-    main()
+    conditions = list(product(METHODS, SIGNALS, CHANNELS, SEEDS))
+    with ProcessPoolExecutor() as pool:                      # one condition per CPU core at a time (Claude)
+        runs = pd.concat(pool.map(run_condition, *zip(*conditions)))
+    runs.to_csv(OUT_DIR / "runs.csv", index=False)
+    print(runs.groupby(["signal", "n_channels", "method"])[["f1_15", "f1_50", "alike"]].mean().round(3).to_string())
